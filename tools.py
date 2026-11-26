@@ -22,8 +22,15 @@ def read_file(path: str) -> str:
     return _safe_path(path).read_text(encoding="utf-8")
 
 
+# def write_file(path: str, content: str) -> str:
+#     _safe_path(path).write_text(content, encoding="utf-8")
+#     return f"Upisano {len(content)} karaktera u {path}"
+
 def write_file(path: str, content: str) -> str:
-    _safe_path(path).write_text(content, encoding="utf-8")
+    full = _safe_path(path)
+    if full.name.startswith("test_"):
+        raise ValueError("Menjanje test fajlova nije dozvoljeno.")
+    full.write_text(content, encoding="utf-8")
     return f"Upisano {len(content)} karaktera u {path}"
 
 
