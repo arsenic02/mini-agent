@@ -1,5 +1,9 @@
+import json
 import os
 import time
+from datetime import datetime
+from pathlib import Path
+
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
@@ -11,6 +15,7 @@ load_dotenv()
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 MAX_STEPS = 12
 MAX_RETRIES = 4
+LOG_DIR = Path(__file__).parent / "logs"
 
 SYSTEM_PROMPT = (
     "Ti si kodni agent. Radiš u malom Python projektu. "
@@ -24,7 +29,6 @@ client = genai.Client(
     http_options=types.HttpOptions(timeout=30000),
 )
 
-# --- Deklaracije alata: ovo model "vidi" ---
 DECLARATIONS = [
     types.FunctionDeclaration(
         name="list_files",
@@ -64,7 +68,40 @@ CONFIG = types.GenerateContentConfig(
 )
 
 
-def call_model(history):
+class RunLog:
+    """Upisuje događaje u logs/run_<vreme>.jsonl i sabira tokene."""
+
+    def __init__(self):
+        LOG_DIR.mkdir(exist_ok=True)
+        self.path = LOG_DIR / f"run_{datetime.now():%Y%m%d_%H%M%S}.jsonl"
+        self.t0 = time.time()
+        self.prompt_tokens = 0
+        self.output_tokens = 0
+        self.total_tokens = 0
+        self.retries = 0
+        self.tool_errors = 0
+
+    def write(self, event, **data):
+        record = {"t": round(time.time() - self.t0, 2), "event": event, **data}
+        with self.path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def add_usage(self, response):
+        u = response.usage_metadata
+        if u is None:
+            return {}
+        usage = {
+            "prompt": u.prompt_token_count or 0,
+            "output": u.candidates_token_count or 0,
+            "total": u.total_token_count or 0,
+        }
+        self.prompt_tokens += usage["prompt"]
+        self.output_tokens += usage["output"]
+        self.total_tokens += usage["total"]
+        return usage
+
+
+def call_model(history, log):
     """Poziv modela uz ponovni pokušaj (backoff) za privremene greške."""
     for attempt in range(MAX_RETRIES):
         try:
@@ -74,52 +111,92 @@ def call_model(history):
         except errors.APIError as e:
             if e.code in (429, 500, 503) and attempt < MAX_RETRIES - 1:
                 wait = 2 ** attempt
+                log.retries += 1
+                log.write("retry", code=e.code, wait_s=wait)
                 print(f"  [API {e.code}, čekam {wait}s i pokušavam ponovo]")
                 time.sleep(wait)
             else:
+                log.write("api_error", code=e.code, status=e.status)
                 raise
 
 
-def execute_tool(name, args):
+def execute_tool(name, args, log):
     """Izvrši alat; greške vrati modelu kao tekst, ne ruši program."""
     if name not in TOOLS:
+        log.tool_errors += 1
         return f"Greška: nepoznat alat '{name}'"
     try:
         return TOOLS[name](**args)
     except Exception as e:
+        log.tool_errors += 1
         return f"Greška: {type(e).__name__}: {e}"
 
 
 def run_agent(task):
+    log = RunLog()
+    log.write("start", model=MODEL, task=task, max_steps=MAX_STEPS)
+
     history = [types.Content(role="user", parts=[types.Part.from_text(text=task)])]
+    last_test_output = ""
+    outcome = "max_steps"
+    steps_done = 0
 
     for step in range(1, MAX_STEPS + 1):
+        steps_done = step
         print(f"\n--- Korak {step} ---")
-        response = call_model(history)
+        response = call_model(history, log)
+        usage = log.add_usage(response)
         model_content = response.candidates[0].content
-        history.append(model_content)  # čuvamo odgovor modela onakav kakav jeste
+        history.append(model_content)
 
         calls = [p.function_call for p in model_content.parts if p.function_call]
+        log.write("model", step=step, usage=usage, tool_calls=[c.name for c in calls])
 
-        if not calls:  # nema poziva alata -> model je završio
+        if not calls:
             text = "".join(p.text for p in model_content.parts if p.text)
             print("Agent:", text)
-            return
+            log.write("final_answer", step=step, text=text)
+            outcome = "finished"
+            break
 
         result_parts = []
         for call in calls:
             args = dict(call.args)
             print(f"Alat: {call.name}({args})")
-            result = execute_tool(call.name, args)
+            result = execute_tool(call.name, args, log)
             print(f"  -> {str(result)[:200]}")
+            log.write("tool", step=step, name=call.name, args=args,
+                      result=str(result)[:1000])
+            if call.name == "run_tests":
+                last_test_output = str(result)
             result_parts.append(
                 types.Part.from_function_response(
                     name=call.name, response={"result": result}
                 )
             )
         history.append(types.Content(role="user", parts=result_parts))
+    else:
+        print(f"\nPrekinuto: dostignut limit od {MAX_STEPS} koraka.")
 
-    print(f"\nPrekinuto: dostignut limit od {MAX_STEPS} koraka.")
+    tests_green = ("passed" in last_test_output) and ("failed" not in last_test_output)
+    summary = {
+        "model": MODEL,
+        "outcome": outcome,
+        "tests_green": tests_green,
+        "steps": steps_done,
+        "duration_s": round(time.time() - log.t0, 1),
+        "prompt_tokens": log.prompt_tokens,
+        "output_tokens": log.output_tokens,
+        "total_tokens": log.total_tokens,
+        "retries": log.retries,
+        "tool_errors": log.tool_errors,
+    }
+    log.write("summary", **summary)
+
+    print("\n=== Rezime ===")
+    for k, v in summary.items():
+        print(f"{k}: {v}")
+    print(f"Log: {log.path}")
 
 
 if __name__ == "__main__":
