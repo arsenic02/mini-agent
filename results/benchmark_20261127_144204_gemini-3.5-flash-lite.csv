@@ -1,0 +1,10 @@
+scenario,run,outcome,tests_green,steps,duration_s,total_tokens,retries,tool_errors,note
+add_bug,1,finished,True,7,6.5,4120,0,0,
+add_bug,2,finished,True,7,5.4,4118,0,0,
+add_bug,3,finished,True,7,5.9,4126,0,0,
+empty_list,1,finished,True,8,6.3,5279,0,0,
+empty_list,2,finished,True,7,6.0,4502,0,0,
+empty_list,3,finished,True,8,10.1,5674,0,1,
+two_files,1,finished,True,10,8.4,9349,0,0,
+two_files,2,finished,True,10,8.0,9354,0,0,
+two_files,3,finished,True,10,10.0,9357,0,0,

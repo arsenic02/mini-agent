@@ -4,6 +4,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+import re
 
 from dotenv import load_dotenv
 from google import genai
@@ -15,7 +16,7 @@ load_dotenv()
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 MAX_STEPS = 12
-MAX_RETRIES = 4
+MAX_RETRIES = 6
 LOG_DIR = Path(__file__).parent / "logs"
 
 ROOT = Path(__file__).parent
@@ -108,6 +109,12 @@ class RunLog:
         return usage
 
 
+def retry_delay(e, default):
+    """Ako Google kaže 'retry in 27s', sačekaj toliko."""
+    m = re.search(r"retry in ([\d.]+)s", str(e))
+    return min(float(m.group(1)) + 1, 90) if m else default
+
+
 def call_model(history, log):
     """Poziv modela uz ponovni pokušaj (backoff) za privremene greške."""
     for attempt in range(MAX_RETRIES):
@@ -117,7 +124,8 @@ def call_model(history, log):
             )
         except errors.APIError as e:
             if e.code in (429, 500, 503) and attempt < MAX_RETRIES - 1:
-                wait = 2 ** attempt
+                # wait = 2 ** attempt
+                wait = retry_delay(e, 2 ** attempt) if e.code == 429 else 2 ** attempt
                 log.retries += 1
                 log.write("retry", code=e.code, wait_s=wait)
                 print(f"  [API {e.code}, čekam {wait}s i pokušavam ponovo]")
