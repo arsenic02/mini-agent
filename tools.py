@@ -41,6 +41,10 @@ def run_tests() -> str:
     )
     return (result.stdout + result.stderr)[-3000:]  # skrati dugačak izlaz
 
+def set_sandbox(path) -> None:
+    """Izaberi folder scenarija nad kojim alati rade."""
+    global SANDBOX
+    SANDBOX = Path(path).resolve()
 
 TOOLS = {
     "list_files": list_files,

@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -8,7 +9,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 
-from tools import TOOLS
+from tools import TOOLS, set_sandbox
 
 load_dotenv()
 
@@ -16,6 +17,12 @@ MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 MAX_STEPS = 12
 MAX_RETRIES = 4
 LOG_DIR = Path(__file__).parent / "logs"
+
+ROOT = Path(__file__).parent
+TASK = "Jedan ili više testova u projektu pada. Pronađi uzrok i popravi."
+
+def scenario_dir(name):
+    return ROOT / "sandbox" if name == "add_bug" else ROOT / "scenarios" / name
 
 SYSTEM_PROMPT = (
     "Ti si kodni agent. Radiš u malom Python projektu. "
@@ -71,9 +78,9 @@ CONFIG = types.GenerateContentConfig(
 class RunLog:
     """Upisuje događaje u logs/run_<vreme>.jsonl i sabira tokene."""
 
-    def __init__(self):
+    def __init__(self,scenario):
         LOG_DIR.mkdir(exist_ok=True)
-        self.path = LOG_DIR / f"run_{datetime.now():%Y%m%d_%H%M%S}.jsonl"
+        self.path = LOG_DIR / f"run_{scenario}_{datetime.now():%Y%m%d_%H%M%S}.jsonl"
         self.t0 = time.time()
         self.prompt_tokens = 0
         self.output_tokens = 0
@@ -132,9 +139,9 @@ def execute_tool(name, args, log):
         return f"Greška: {type(e).__name__}: {e}"
 
 
-def run_agent(task):
-    log = RunLog()
-    log.write("start", model=MODEL, task=task, max_steps=MAX_STEPS)
+def run_agent(task, scenario):
+    log = RunLog(scenario)
+    log.write("start", scenario=scenario, model=MODEL, task=task, max_steps=MAX_STEPS)
 
     history = [types.Content(role="user", parts=[types.Part.from_text(text=task)])]
     last_test_output = ""
@@ -180,6 +187,7 @@ def run_agent(task):
 
     tests_green = ("passed" in last_test_output) and ("failed" not in last_test_output)
     summary = {
+        "scenario": scenario,
         "model": MODEL,
         "outcome": outcome,
         "tests_green": tests_green,
@@ -200,4 +208,9 @@ def run_agent(task):
 
 
 if __name__ == "__main__":
-    run_agent("Jedan test u projektu pada. Pronađi uzrok i popravi ga.")
+    scenario = sys.argv[1] if len(sys.argv) > 1 else "add_bug"
+    path = scenario_dir(scenario)
+    if not path.is_dir():
+        sys.exit(f"Nepoznat scenario: {scenario}")
+    set_sandbox(path)
+    run_agent(TASK, scenario)
