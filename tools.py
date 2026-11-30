@@ -19,12 +19,9 @@ def list_files() -> str:
 
 
 def read_file(path: str) -> str:
-    return _safe_path(path).read_text(encoding="utf-8")
+    content = _safe_path(path).read_text(encoding="utf-8")
+    return content if content else "(fajl je prazan)"
 
-
-# def write_file(path: str, content: str) -> str:
-#     _safe_path(path).write_text(content, encoding="utf-8")
-#     return f"Upisano {len(content)} karaktera u {path}"
 
 def write_file(path: str, content: str) -> str:
     full = _safe_path(path)
@@ -40,6 +37,7 @@ def run_tests() -> str:
         capture_output=True, text=True, timeout=60,
     )
     return (result.stdout + result.stderr)[-3000:]  # skrati dugačak izlaz
+
 
 def set_sandbox(path) -> None:
     """Izaberi folder scenarija nad kojim alati rade."""

@@ -1,0 +1,2 @@
+scenario,run,outcome,tests_green,steps,duration_s,total_tokens,retries,tool_errors,note
+add_bug,1,finished,True,6,7.4,3207,0,0,

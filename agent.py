@@ -123,7 +123,7 @@ def call_model(history, log):
                 model=MODEL, contents=history, config=CONFIG
             )
         except errors.APIError as e:
-            if e.code in (429, 500, 503) and attempt < MAX_RETRIES - 1:
+            if e.code in (429, 500, 503,504) and attempt < MAX_RETRIES - 1:
                 # wait = 2 ** attempt
                 wait = retry_delay(e, 2 ** attempt) if e.code == 429 else 2 ** attempt
                 log.retries += 1

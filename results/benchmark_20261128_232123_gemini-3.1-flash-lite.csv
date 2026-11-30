@@ -1,0 +1,2 @@
+scenario,run,outcome,tests_green,steps,duration_s,total_tokens,retries,tool_errors,note
+add_bug,1,crash,False,0,33.3,0,0,0,"google.genai.errors.ServerError: 504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired before operation could complete.', 'status': 'DEADLINE_EXCEEDED'}}"
