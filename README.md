@@ -62,6 +62,7 @@ Ključ se čuva u `.env` fajlu koji je u `.gitignore` i nikad se ne šalje u rep
 Kodni agenti (Claude Code, Codex, Copilot agent mode) danas sami čitaju fajlove, menjaju kod i pokreću testove. Ko ih koristi, a ne zna kako rade, teško može da proceni kada im se sme verovati, zašto troše toliko tokena i zašto ponekad pogreše.
 
 Ovaj projekat razjašnjava šta se dešava ispod haube tako što se agent pravi od nule. Pokazuje se da je agent jednostavna konstrukcija:
+
 **LLM + alati + petlja**
 
 1. Model dobije zadatak i opis alata.
@@ -114,12 +115,87 @@ Zaštite u promptu („ne menjaj testove") su samo molba, pa su ključne zaštit
 | `two_files` | `scenarios/two_files/` | dve nezavisne greške u dva fajla (`percent`, `discount`), tri testa padaju |
 
 ## Struktura repozitorijuma
-
-*TODO: spisak foldera i fajlova sa po jednom rečenicom.*
+```
+mini-agent/
+├── agent.py             # agent: petlja, poziv modela, retry, logovanje
+├── tools.py             # četiri alata i zaštite (sandbox putanje, zabrana menjanja testova)
+├── benchmark.py         # pokreće scenarije više puta i pravi tabelu rezultata
+├── pytest.ini           # pytest po defaultu pokreće samo tests/
+├── requirements.txt     # zavisnosti
+├── .env                 # šablon za API ključ (pravi .env nije u repozitorijumu)
+├── sandbox/             # scenario add_bug (namerno pokvaren kod + testovi)
+│   ├── calc.py/         # scenario empty_list
+│   └── test_calc.py/    # scenario two_files
+├── scenarios/
+│   ├── empty_list/      # scenario empty_list
+│   └── two_files/       # scenario two_files
+├── tests/
+│   └── test_tools.py    # testovi alata i zaštita
+├── experiments/
+│   ├── find_model.py            # traži model koji trenutno odgovara
+│   └── check_tool_calling.py    # najmanji primer tool calling-a (jedan alat)
+├── examples/            # primeri logova pokretanja agenta (.jsonl)
+└── results/             # rezultati merenja (.md tabele i .csv)
+```
+Folder `logs/` nastaje pri pokretanju agenta (jedan `.jsonl` po pokretanju) i nije u repozitorijumu.
 
 ## Pokretanje
 
-*TODO: instalacija, `.env`, pokretanje agenta, testova i benchmarka.*
+**1. Instalacija**
+
+```powershell
+git clone https://github.com/arsenic02/mini-agent.git
+cd mini-agent
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+(Na Linux/macOS aktivacija je `source .venv/bin/activate`.)
+
+**2. API ključ**
+
+Napravi besplatan ključ na [Google AI Studio](https://aistudio.google.com), pa kopiraj šablon i upiši ključ:
+
+```powershell
+copy .env.example .env
+```
+
+U `.env` upiši `GEMINI_API_KEY=tvoj_kljuc`. Fajl `.env` je u `.gitignore` i ne sme se commitovati. Opciono se model bira promenljivom `GEMINI_MODEL` (podrazumevano `gemini-3.5-flash-lite`).
+
+**3. Testovi alata i zaštita** (ne zovu model, ne trebaju ključ)
+
+```powershell
+python -m pytest
+```
+
+Očekivano: `5 passed`.
+
+**4. Pokretanje agenta**
+
+```powershell
+python agent.py add_bug
+python agent.py empty_list
+python agent.py two_files
+```
+
+Agent ispisuje svaki korak (alat, rezultat), a na kraju rezime (ishod, koraci, tokeni, trajanje). Detaljan zapis ide u `logs/`.
+
+Agent menja fajlove scenarija, pa ih pre sledećeg pokretanja vrati u pokvareno stanje:
+
+```powershell
+git restore --source=HEAD --staged --worktree sandbox scenarios
+```
+
+**5. Merenje (benchmark)**
+
+```powershell
+python benchmark.py                                   # 3 scenarija x 3 pokretanja
+python benchmark.py --model gemini-3.1-flash-lite     # drugi model
+python benchmark.py --scenarios two_files --runs 5    # samo neki scenario
+```
+
+Skripta sama vraća scenarije u pokvareno stanje pre svakog pokretanja, pa radni folder mora biti commitovan (`git status` čist). Između pokretanja pravi pauzu od 40 s zbog limita besplatnog nivoa (`--pause` menja pauzu). Rezultati se upisuju u `results/`.
 
 ## Rezultati
 
@@ -129,11 +205,10 @@ Zaštite u promptu („ne menjaj testove") su samo molba, pa su ključne zaštit
 
 - **Laki zadaci:** sva tri scenarija prolaze u svim pokretanjima, pa merenje pokazuje da su zadaci jednostavni za ovaj model, a ne da je agent robustan.
 - **Mali uzorak:** po 3 pokretanja po scenariju i modelu.
-- **Zaštita testova gleda samo ime fajla:** agent bi teoretski mogao da vara u kodu (npr. da vrati tvrdo upisan rezultat za ulaz iz testa), ili da dira `conftest.py` odnosno `pytest.ini`. Konačna provera ostaje pregled izmena (`git diff`) od strane čoveka.
+- **Zaštita testova gleda samo ime fajla:** agent bi teoretski mogao da vara u kodu (npr. da vrati upisan rezultat za ulaz iz testa), ili da dira `conftest.py` odnosno `pytest.ini`. Konačna provera ostaje pregled izmena (`git diff`) od strane čoveka.
 - **Nije pravi sandbox:** `run_tests` izvršava kod iz foldera scenarija na računaru. Ograničenje putanja nije izolacija kontejnera.
 - **Gruba provera uspeha:** `tests_green` se računa iz teksta izlaza pytest-a (da sadrži „passed", a ne „failed").
 - **Nestabilan besplatni API:** privremene greške (503, 504, 429) i izmena naziva modela; `gemini-3.5-flash` je 28. 11. 2026. bio neupotrebljiv. Trajanje pokretanja zavisi od opterećenja, pa su koraci i tokeni pouzdanija mera.
-- **Samo jedan provajder:** agent koristi biblioteku `google-genai`, bez podrške za Ollama i OpenRouter. Lokalni model nije isproban.
 - **Nema pamćenja između pokretanja,** a ceo razgovor se šalje u svakom koraku, zbog čega tokeni rastu sa brojem koraka.
 
 ## Upotreba AI-ja
