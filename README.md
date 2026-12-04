@@ -1,4 +1,4 @@
-[English](README.md) | **Srpski**
+[English](README.en.md) | **Srpski**
 
 # Mini-agent: kako radi kodni agent iznutra
 
