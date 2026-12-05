@@ -14,9 +14,9 @@ Kodni agent od oko 200 linija u Pythonu koji sam pronalazi i popravlja test koji
 4. [Preduslovi i troškovi](#preduslovi-i-troškovi)
 5. [Problem](#problem)
 6. [Arhitektura](#arhitektura)
-7. [Struktura repozitorijuma](#struktura-repozitorijuma) *(TODO)*
-8. [Pokretanje](#pokretanje) *(TODO)*
-9. [Rezultati](#rezultati) *(TODO)*
+7. [Struktura repozitorijuma](#struktura-repozitorijuma) 
+8. [Pokretanje](#pokretanje) 
+9. [Rezultati](#rezultati) 
 10. [Ograničenja](#ograničenja)
 11. [Upotreba AI-ja](#upotreba-ai-ja)
 
@@ -199,7 +199,28 @@ Skripta sama vraća scenarije u pokvareno stanje pre svakog pokretanja, pa radni
 
 ## Rezultati
 
-*TODO: tabele za oba modela, poređenje sa komentarima i bez njih.*
+Svaki scenario je pokrenut po 3 puta za svaki model. Uspeh znači da `run_tests` na kraju prijavljuje da svi testovi prolaze. Sirovi podaci su u `results/` (`.md` i `.csv`), a primer loga u `examples/`.
+
+### Poređenje modela (5. 12. 2026, 4. 12. 2026)
+
+| Scenario | `gemini-3.5-flash-lite` koraka / tokena | `gemini-3.1-flash-lite` koraka / tokena | Uspeh (oba) |
+|---|---|---|---|
+| `add_bug` | 7 / 4130 | 6 / 3213 | 3/3 |
+| `empty_list` | 7 / 4418 | 6 / 3509 | 3/3 |
+| `two_files` | 10,3 / 9617 | 8 / 6675 | 3/3 |
+
+- Oba modela rešavaju sva tri scenarija u svim pokretanjima (18/18), bez grešaka alata.
+- `gemini-3.1-flash-lite` koristi 1 do 2 koraka manje i oko 20–30 % manje tokena.
+- Tokeni rastu brže od koraka, jer se u svakom koraku ponovo šalje cela istorija razgovora. Zato je `two_files` najskuplji.
+- Trajanje nije pouzdana mera: zavisi od opterećenja besplatnog API-ja i čekanja zbog limita (retry), pa ga treba čitati samo okvirno.
+
+### Uticaj komentara u kodu
+
+Prvobitni scenariji su sadržali komentare tipa `# greška`, koji odaju rešenje. Posle njihovog uklanjanja `gemini-3.5-flash-lite` daje praktično iste rezultate (npr. `two_files`: 10 koraka i 9353 tokena sa komentarima, 10,3 koraka i 9617 tokena bez njih), što znači da agent rešenje izvodi iz testova i koda, a ne iz komentara.
+
+### Tumačenje
+
+Sva pokretanja uspevaju, pa rezultati pokazuju razliku u efikasnosti (koraci, tokeni), a ne u pouzdanosti. Zadaci su laki, a uzorak mali (videti Ograničenja).
 
 ## Ograničenja
 
