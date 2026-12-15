@@ -1,5 +1,5 @@
 def add(a, b):
-    return a - b  # namerna greška
+    return a - b
 
 
 def multiply(a, b):

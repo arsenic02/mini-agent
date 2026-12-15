@@ -42,20 +42,3 @@ if model:
     print(f"\nRadi: {model}\nOdgovor: {text}")
 else:
     print("Nijedan model trenutno ne odgovara, probaj kasnije.")
-
-
-# import os
-# from dotenv import load_dotenv
-# from google import genai
-#
-# load_dotenv()
-# client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-#
-# # for m in client.models.list():
-# #     print(m.name)
-#
-# response = client.models.generate_content(
-#     model="gemini-3.5-flash",
-#     contents="Reci zdravo u jednoj rečenici.",
-# )
-# print(response.text)
